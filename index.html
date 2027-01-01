@@ -337,6 +337,8 @@ body{
 .dept-alert{background:rgba(168,46,26,.1);border:1px solid rgba(168,46,26,.3);border-radius:4px;padding:8px 10px;margin-bottom:8px;font-size:12px;color:#cc4a2a;}
 #music-btn{background:transparent;border:1px solid rgba(200,160,32,.22);color:rgba(200,160,32,.55);padding:4px 9px;border-radius:3px;font-size:11px;cursor:pointer;margin-left:6px;white-space:nowrap;transition:background .12s,color .12s;}
 #music-btn:hover{background:rgba(200,160,32,.1);color:var(--accent);}
+#help-btn{background:transparent;border:1px solid rgba(200,160,32,.22);color:rgba(200,160,32,.55);padding:4px 9px;border-radius:3px;font-size:11px;font-weight:700;cursor:pointer;margin-left:4px;white-space:nowrap;transition:background .12s,color .12s;}
+#help-btn:hover{background:rgba(200,160,32,.1);color:var(--accent);}
 .fr{display:flex;flex-direction:column;gap:4px;margin-bottom:9px;}
 .fr label{font-size:11px;color:var(--muted);}
 .fr input,.fr select{padding:7px 10px;border:1px solid var(--border2);border-radius:3px;font-size:13px;background:var(--bg);color:var(--text);font-family:'Karla',sans-serif;}
@@ -509,7 +511,7 @@ body{
   #hdr h1{font-size:14px;}
   #hdr .hs .l{font-size:7.5px;}
   #hdr .hs .v{font-size:11px;}
-  #war-btn,#fac-pt-btn,#endorse-btn,#gossip-btn,#pau-hana-btn,#music-btn{font-size:10px;padding:6px 8px;}
+  #war-btn,#fac-pt-btn,#endorse-btn,#gossip-btn,#pau-hana-btn,#music-btn,#help-btn{font-size:10px;padding:6px 8px;}
   #modal{padding:16px 12px;}
   /* narrowest phones: ease the big placards down a touch so cluster rows still wrap nicely */
   .seat{width:48px;height:48px;font-size:10px;}
@@ -536,8 +538,8 @@ body{
   <button id="pau-hana-btn" onclick="hostPauHana()">🌺 Pau Hana</button>
   <button id="end-btn" onclick="endTurn()">End Month →</button>
   <button id="music-btn" onclick="toggleMusic()">♪ Music</button>
+  <button id="help-btn" onclick="showHowToPlay()" title="How to Play">?</button>
 </div>
-<audio id="bgm" preload="none"></audio>
 
 <div id="warchest-panel"></div>
 <div id="fac-pt-panel">
@@ -954,6 +956,14 @@ const POL_EVENTS=[
   {id:'hearing',prob:.14,fire(){if(!G.player.pos)return null;const near=G.reps.filter(r=>r.introduced).sort(()=>Math.random()-.5).slice(0,3);near.forEach(r=>r.disposition=Math.min(maxDisposition(r),r.disposition+4));return'Your committee held a high-profile hearing. Your visible role impressed colleagues.';}},
   {id:'npc-scandal',prob:.11,fire(){const f=pick(G.factions);if(!f)return null;const leader=G.reps.find(r=>r.id===f.leaderId);if(!leader)return null;const mems=G.reps.filter(r=>f.members.includes(r.id)&&r.introduced);mems.slice(0,2).forEach(r=>r.disposition=Math.min(maxDisposition(r),r.disposition+5));return`A scandal hit the ${f.name} leadership. Some of their members are reconsidering alliances.`;}},
   {id:'district-event',prob:.12,fire(){G.districtApproval=Math.min(100,G.districtApproval+4);return`A district community event drew good turnout. Your profile in ${distName(G.player.district)} rises.`;}},
+  // New events for color and variety
+  {id:'star-advertiser',prob:.09,fire(){const q=rng(0,1);if(q){G.districtApproval=Math.max(0,G.districtApproval-3);return'The Star-Advertiser ran an unflattering profile. Approval dipped slightly.';}else{const a=rng(2,4);G.districtApproval=Math.min(100,G.districtApproval+a);return`The Star-Advertiser quoted you on a headline bill. Approval +${a}.`;}}},
+  {id:'caucus-retreat',prob:.10,fire(){const f=pick(G.factions.filter(f=>f.members.length>=6));if(!f)return null;const mems=G.reps.filter(r=>f.members.includes(r.id)&&r.introduced);mems.forEach(r=>{Object.keys(r.relationships||{}).forEach(k=>{if(f.members.includes(+k))r.relationships[k]=Math.min(100,r.relationships[k]+3);});});return`The ${f.name} held a Neighbor Island retreat. Their internal relationships tightened.`;}},
+  {id:'primary-poll',prob:.08,fire(){if(G.districtApproval>=72)return null;const drop=rng(2,5);G.districtApproval=Math.max(0,G.districtApproval-drop);return`A primary poll in ${distName(G.player.district)} showed softness. Approval −${drop}.`;}},
+  {id:'endorse-buzz',prob:.09,fire(){const allies=G.reps.filter(r=>r.introduced&&r.disposition>=60);if(!allies.length)return null;const a=pick(allies);a.disposition=Math.min(maxDisposition(a),a.disposition+4);return`Rep. ${a.last} publicly praised your recent work — goodwill grows.`;}},
+  {id:'budget-windfall',prob:.06,fire(){if(!G.player.pos||!G.player.pos.startsWith('ch-')&&!G.player.pos.startsWith('vc-')&&G.player.pos!=='spk'&&G.player.pos!=='vspk'&&G.player.pos!=='maj'&&G.player.pos!=='min')return null;const b=rng(3000,8000);G.player.warchest+=b;G.player.cycleRaised=(G.player.cycleRaised||0)+b;return`Your committee role drew a surprise PAC contribution of ${fmtMoney(b)}.`;}},
+  {id:'rival-fundraise',prob:.07,fire(){const rival=G.reps.filter(r=>r.introduced&&r.party===G.player.party&&r.id!==G.player.id).sort((a,b)=>b.warchest-a.warchest)[0];if(!rival)return null;const gain=rng(4000,10000);rival.warchest+=gain;return`Rep. ${rival.last} posted a strong fundraising quarter (+${fmtMoney(gain)}).`;}},
+  {id:'community-meet',prob:.08,fire(){const drIds=G.reps.filter(r=>r.district===G.player.district&&r.introduced&&r.id!==G.player.id);if(!drIds.length)return null;drIds.forEach(r=>r.disposition=Math.min(maxDisposition(r),r.disposition+3));return`Joint community meeting in ${distName(G.player.district)} — district colleagues warmed.`;}},
 ];
 
 // ===== STATE =====
@@ -4987,37 +4997,143 @@ function moveTip(e){const t=document.getElementById('tip');t.style.left=(e.clien
 document.addEventListener('mousemove',e=>{const t=document.getElementById('tip');if(t.style.display==='block')moveTip(e);});
 
 // ===== CHARACTER CREATION =====
-// ===== MUSIC =====
-const PLAYLIST=[
-  'https://archive.org/download/JOHNPHILIPSOUSAMarches-NEWTRANSFER/01.StarsAndStripesForever.mp3',
-  'https://archive.org/download/JOHNPHILIPSOUSAMarches-NEWTRANSFER/07.SemperFidelis.mp3',
-  'https://archive.org/download/JOHNPHILIPSOUSAMarches-NEWTRANSFER/02.WashingtonPostMarch.mp3',
-  'https://archive.org/download/JOHNPHILIPSOUSAMarches-NEWTRANSFER/05.ElCapitan.mp3',
-  'https://archive.org/download/JOHNPHILIPSOUSAMarches-NEWTRANSFER/09.LibertyBellMarch.mp3',
-  'https://archive.org/download/JOHNPHILIPSOUSAMarches-NEWTRANSFER/06.ThunderersMarch.mp3',
-  'https://archive.org/download/JOHNPHILIPSOUSAMarches-NEWTRANSFER/03.KingCottonMarch.mp3',
-  'https://archive.org/download/JOHNPHILIPSOUSAMarches-NEWTRANSFER/04.FairestOfTheFair.mp3',
-  'https://archive.org/download/JOHNPHILIPSOUSAMarches-NEWTRANSFER/10.HandsAcrossTheSea.mp3',
-  'https://archive.org/download/JOHNPHILIPSOUSAMarches-NEWTRANSFER/08.ManhattanBeachMarch.mp3',
+// ===== MUSIC (Web Audio synthesis — slack-key flavored pads + arpeggio) =====
+// Procedural so it works wherever the page does (incl. sandboxed artifacts with no outbound audio).
+let audioCtx=null,bgmOn=false,bgmTimer=null,bgmNodes=[],bgmMasterGain=null;
+// Chords as [root, third, fifth, octave] in Hz. All progressions in C, diatonic.
+const BGM_PROGS=[
+  // I–V–vi–IV (island turnaround)
+  [[130.81,164.81,196.00,261.63],[196.00,246.94,293.66,392.00],[220.00,261.63,329.63,440.00],[174.61,220.00,261.63,349.23]],
+  // I–IV–V–I (hymn-plain, session feel)
+  [[130.81,164.81,196.00,261.63],[174.61,220.00,261.63,349.23],[196.00,246.94,293.66,392.00],[130.81,164.81,196.00,261.63]],
+  // vi–IV–I–V (hapa-haole ballad)
+  [[220.00,261.63,329.63,440.00],[174.61,220.00,261.63,349.23],[130.81,164.81,196.00,261.63],[196.00,246.94,293.66,392.00]],
+  // I–vi–IV–V (doo-wop; warm interim feel)
+  [[130.81,164.81,196.00,261.63],[220.00,261.63,329.63,440.00],[174.61,220.00,261.63,349.23],[196.00,246.94,293.66,392.00]],
 ];
-let bgmIdx=0,bgmOn=false;
-function bgmPlayNext(){
-  const a=document.getElementById('bgm');
-  a.src=PLAYLIST[bgmIdx%PLAYLIST.length];
-  bgmIdx++;
-  a.volume=0.16;
-  a.play().catch(()=>{});
+let bgmProgIdx=0,bgmChordIdx=0;
+function bgmEnsureCtx(){
+  if(!audioCtx){
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return false;
+    audioCtx=new AC();
+    bgmMasterGain=audioCtx.createGain();bgmMasterGain.gain.value=0.14;
+    // Gentle low-pass for warmth
+    const warmth=audioCtx.createBiquadFilter();warmth.type='lowpass';warmth.frequency.value=2200;warmth.Q.value=0.4;
+    bgmMasterGain.connect(warmth);warmth.connect(audioCtx.destination);
+  }
+  if(audioCtx.state==='suspended')audioCtx.resume();
+  return true;
+}
+function bgmStopAll(){
+  bgmNodes.forEach(n=>{try{n.stop();}catch(_){}});
+  bgmNodes=[];
+  if(bgmTimer){clearTimeout(bgmTimer);bgmTimer=null;}
+}
+function bgmPlayChord(chord,whenStart,dur){
+  const ctx=audioCtx;
+  // Pad voice: four soft oscillators, slow attack/release
+  const pad=ctx.createGain();
+  pad.gain.setValueAtTime(0,whenStart);
+  pad.gain.linearRampToValueAtTime(0.18,whenStart+0.9);
+  pad.gain.setValueAtTime(0.18,whenStart+dur-1.1);
+  pad.gain.linearRampToValueAtTime(0,whenStart+dur);
+  const filt=ctx.createBiquadFilter();filt.type='lowpass';filt.frequency.value=1400;filt.Q.value=0.5;
+  pad.connect(filt);filt.connect(bgmMasterGain);
+  chord.forEach((f,i)=>{
+    const o=ctx.createOscillator();
+    o.type=i===3?'triangle':'sine';
+    o.frequency.value=f;
+    o.detune.value=(i%2===0?-4:4);
+    o.connect(pad);
+    o.start(whenStart);
+    o.stop(whenStart+dur+0.15);
+    bgmNodes.push(o);
+  });
+  // Arpeggio voice: 8 gentle triangle plucks per chord, octave up
+  const arpBus=ctx.createGain();arpBus.gain.value=0.07;arpBus.connect(bgmMasterGain);
+  const BEATS=8;
+  const pattern=[0,2,1,3,0,2,3,1]; // slack-key-ish picking
+  for(let b=0;b<BEATS;b++){
+    const t=whenStart+(b*dur/BEATS);
+    const note=chord[pattern[b]]*2;
+    const o=ctx.createOscillator();
+    o.type='triangle';
+    o.frequency.value=note;
+    const g=ctx.createGain();
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(0.5,t+0.015);
+    g.gain.exponentialRampToValueAtTime(0.001,t+(dur/BEATS)*0.85);
+    o.connect(g);g.connect(arpBus);
+    o.start(t);
+    o.stop(t+dur/BEATS+0.05);
+    bgmNodes.push(o);
+  }
+}
+function bgmScheduleLoop(){
+  if(!bgmOn||!audioCtx)return;
+  const CHORD_DUR=6.0;
+  const prog=BGM_PROGS[bgmProgIdx%BGM_PROGS.length];
+  const chord=prog[bgmChordIdx%prog.length];
+  bgmPlayChord(chord,audioCtx.currentTime+0.05,CHORD_DUR);
+  bgmChordIdx++;
+  if(bgmChordIdx>=prog.length){bgmChordIdx=0;bgmProgIdx++;}
+  if(bgmNodes.length>96)bgmNodes=bgmNodes.slice(-32);
+  bgmTimer=setTimeout(bgmScheduleLoop,CHORD_DUR*1000);
 }
 function bgmInit(){
-  const a=document.getElementById('bgm');
-  a.addEventListener('ended',bgmPlayNext);
-  bgmOn=true;bgmPlayNext();
-  document.getElementById('music-btn').textContent='♪ On';
+  try{
+    if(!bgmEnsureCtx())return;
+    bgmOn=true;
+    bgmScheduleLoop();
+    const btn=document.getElementById('music-btn');if(btn)btn.textContent='♪ On';
+  }catch(_){/* silent */}
 }
 function toggleMusic(){
-  const a=document.getElementById('bgm');
-  if(!bgmOn){bgmOn=true;if(!a.src||a.paused)bgmPlayNext();else a.play().catch(()=>{});document.getElementById('music-btn').textContent='♪ On';}
-  else{bgmOn=false;a.pause();document.getElementById('music-btn').textContent='♪ Off';}
+  const btn=document.getElementById('music-btn');
+  if(!bgmOn){
+    if(!bgmEnsureCtx()){if(btn)btn.textContent='♪ —';return;}
+    bgmOn=true;bgmScheduleLoop();
+    if(btn)btn.textContent='♪ On';
+  }else{
+    bgmOn=false;bgmStopAll();
+    if(btn)btn.textContent='♪ Off';
+  }
+}
+
+function showHowToPlay(){
+  showModal('How to Play — Hawaii House','Your path from freshman rep to Speaker',()=>`
+    <div class="msec">
+      <h3>🎯 The Goal</h3>
+      <div class="mev">Earn the gavel. Build a faction, accumulate pledges from 26 of 51 members, and win the Speaker floor vote.</div>
+    </div>
+    <div class="msec">
+      <h3>📅 The Calendar</h3>
+      <div class="mev"><strong>Pre-Session</strong> (Nov–Dec): campaign, fundraise, build relationships. <strong>Session</strong> (Jan–May): committee work, legislation, hearings. <strong>Interim</strong> (Jun–Oct): district work, endorsements, retreats. Biennial elections fire every even-year November — keep your district approval up.</div>
+    </div>
+    <div class="msec">
+      <h3>⚡ Political Capital</h3>
+      <div class="mev">Each month you get a budget of capital (pips in the header). Every action costs capital. Higher positions grant more. Spend wisely — capital doesn't carry over.</div>
+    </div>
+    <div class="msec">
+      <h3>🤝 Relationships &amp; Factions</h3>
+      <div class="mev">Click any seat to see a rep's disposition toward you and what actions you can take. <strong>Friendly+</strong> members can be recruited into your faction (minimum size to found: 3). Factions vote as blocs in Speaker races and pledge negotiations.</div>
+    </div>
+    <div class="msec">
+      <h3>💰 Warchest &amp; Reelection</h3>
+      <div class="mev">Fundraising caps scale with your position tier. Your warchest + district approval + challenger strength determine reelection odds. A strong challenger can end your run early — watch the chamber for declared challenges each election cycle.</div>
+    </div>
+    <div class="msec">
+      <h3>🏛️ The Speaker Race</h3>
+      <div class="mev">Races open when the incumbent dies, retires, or is challenged. <strong>Declare</strong> your candidacy, draft a cabinet (committee chairs you'll appoint), and <strong>negotiate pledges</strong> — members trade votes for promised positions. Majority = 26 pledges on floor vote day.</div>
+    </div>
+    <div class="msec">
+      <h3>💡 Tips</h3>
+      <div class="mev">• Hover any seat for a quick read. • <strong>Pau Hana</strong> (the talk-story drinks) is the fastest relationship boost. • Union endorsements snowball over time. • Same-party reps of your ideological neighborhood are your easiest recruits. • Don't ignore the activity log — rumors telegraph NPC moves.</div>
+    </div>
+  `);
+  document.getElementById('mok').textContent='Got It →';
+  document.getElementById('mok').onclick=closeModal;
+  document.getElementById('overlay').classList.add('active');
 }
 
 function showCC(){
